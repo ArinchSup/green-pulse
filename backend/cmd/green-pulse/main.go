@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/ArinchSup/green-pulse/backend/internal/config"
 )
@@ -45,8 +46,19 @@ func runServer() {
 	mux.HandleFunc("GET /readyz", handleReadyz)
 	slog.Debug("routes registered", "routes", []string{"GET /healthz", "GET /readyz"})
 
-	slog.Info("server listening", "addr", ":8080")
-	if err := http.ListenAndServe(":8080", mux); err != nil {
+	srv := &http.Server{
+		Addr:    ":8080",
+		Handler: mux,
+		// A client gets 5s to request line and headers
+		ReadHeaderTimeout: 5 * time.Second,
+		// The response must fully written in 15s after the headers are read
+		WriteTimeout: 15 * time.Second,
+		// Stay above ALB's idle timeout (60s), so ALB is the one who close the idle connections not backend.
+		IdleTimeout: 75 * time.Second,
+	}
+
+	slog.Info("server listening", "addr", srv.Addr)
+	if err := srv.ListenAndServe(); err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)
 	}
