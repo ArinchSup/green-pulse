@@ -1,14 +1,26 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
+
+	"github.com/ArinchSup/green-pulse/backend/internal/config"
 )
 
 func main() {
+	// JSON on stdout before config
+	slog.SetDefault(newLogger(slog.LevelInfo))
+
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("invalid config", "err", err)
+		os.Exit(1)
+	}
+	slog.SetDefault(newLogger(cfg.LogLevel))
+
 	if len(os.Args) < 2 {
-		log.Println("usage: green-pulse <server|migrate>")
+		slog.Error("usage: green-pulse <server|migrate>")
 		os.Exit(2)
 	}
 
@@ -18,24 +30,30 @@ func main() {
 	case "migrate":
 		runMigrate()
 	default:
-		log.Printf("unknown command %q (want server or migrate)", os.Args[1])
+		slog.Error("unknown command", "command", os.Args[1], "want", "server or migrate")
 		os.Exit(2)
 	}
+}
+
+func newLogger(level slog.Level) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 }
 
 func runServer() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
 	mux.HandleFunc("GET /readyz", handleReadyz)
+	slog.Debug("routes registered", "routes", []string{"GET /healthz", "GET /readyz"})
 
-	log.Println("listening on :8080")
+	slog.Info("server listening", "addr", ":8080")
 	if err := http.ListenAndServe(":8080", mux); err != nil {
-		log.Fatalf("server stopped: %v", err)
+		slog.Error("server stopped", "err", err)
+		os.Exit(1)
 	}
 }
 
 func runMigrate() {
-	log.Println("migrate: no migration yet, nothing to apply")
+	slog.Info("migrate finished", "applied", 0)
 }
 
 func handleHealthz(w http.ResponseWriter, r *http.Request) {
