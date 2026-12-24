@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -72,11 +73,18 @@ func runServer() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	// ListenAndServe blocks while the server runs, so it gets its own goroutine.
+	// Open the port first, so "server listening" is only logged once it's true.
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		slog.Error("cannot open port", "addr", srv.Addr, "err", err)
+		os.Exit(1)
+	}
+	slog.Info("server listening", "addr", srv.Addr)
+
+	// Serve blocks while the server runs, so it gets its own goroutine.
 	serveErr := make(chan error, 1)
 	go func() {
-		slog.Info("server listening", "addr", srv.Addr)
-		serveErr <- srv.ListenAndServe()
+		serveErr <- srv.Serve(ln)
 	}()
 
 	// Wait for whichever comes first: the server failing, or a stop signal.
