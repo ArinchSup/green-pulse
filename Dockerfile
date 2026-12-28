@@ -7,6 +7,7 @@ COPY backend/go.* ./
 RUN go mod download
 
 COPY backend/ ./
+RUN go vet ./... && go test ./...
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /out/green-pulse ./cmd/green-pulse
 
 
